@@ -2,8 +2,10 @@
 <html lang="fr">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'sha256-OTq4ywCKO5GtbjI6bCLxSDK1U31zTJASyO9mrnH7QPQ='; style-src 'unsafe-inline'; img-src 'self'; manifest-src 'self'; frame-src https://script.google.com https://*.googleusercontent.com; base-uri 'none'; form-action 'none'">
+<meta name="referrer" content="no-referrer">
 <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, viewport-fit=cover">
-<title>Saisie caisse</title>
+<title>Saisie Caisse</title>
 <meta name="robots" content="noindex, nofollow">
 <meta name="theme-color" content="#121212">
 <meta name="apple-mobile-web-app-capable" content="yes">
@@ -16,24 +18,40 @@
 <style>
   html,body{margin:0;height:100%;background:#121212;overflow:hidden}
   iframe{position:fixed;inset:0;width:100%;height:100%;border:0;background:#121212}
+  /* App installée sur l'écran d'accueil iPhone (barre d'état transparente) : iOS compte la hauteur de l'écran
+     sans la barre d'état. On agrandit la page de cette hauteur, et l'app la remplit entièrement. */
+  html.pwa{height:calc(100% + env(safe-area-inset-top,0px))}
+  html.pwa body{height:100%;position:relative}
+  html.pwa iframe{position:absolute;top:0;left:0;right:auto;bottom:auto;width:100%;height:100%}
 </style>
 </head>
 <body>
-<iframe id="app" title="Saisie caisse" allow="clipboard-write"></iframe>
+<!-- Seule ligne à modifier si l'adresse change : l'adresse /exec de l'app Apps Script, entre les guillemets de data-exec -->
+<iframe id="app" title="Saisie Caisse" referrerpolicy="no-referrer" data-exec="https://script.google.com/macros/s/AKfycbx8BZhYHKAoZMKjvDFVbjHlWyOPQnOXGTut6W7Hdewq8AWU23u6KSB9eC5ob2GZvnE0Mg/exec"></iframe>
 <script>
-  // Le code d'accès est saisi une seule fois dans l'app, puis gardé ici, dans la mémoire de cette page.
-  var EXEC = "https://script.google.com/macros/s/AKfycbx8BZhYHKAoZMKjvDFVbjHlWyOPQnOXGTut6W7Hdewq8AWU23u6KSB9eC5ob2GZvnE0Mg/exec";
-  var k = "";
-  try { k = localStorage.getItem("caisse_k") || ""; } catch (e) {}
-  document.getElementById("app").src = EXEC + (/^\d{4,8}$/.test(k) ? "?k=" + k : "");
+  // Le code d'accès est saisi une seule fois, puis gardé ici, dans la mémoire de cette page (jamais dans une adresse).
+  // Même mémoire pour toutes les apps du compte GitHub : un seul code pour tout.
+  if (window.navigator.standalone === true || (window.matchMedia && matchMedia("(display-mode: standalone)").matches)) document.documentElement.className = "pwa";
+  var CLE = "sc_code";
+  var app = document.getElementById("app");
+  var EXEC = (app.getAttribute("data-exec") || "").trim();
+  function lire() { try { var c = localStorage.getItem(CLE) || ""; return /^\d{6,8}$/.test(c) ? c : null; } catch (e) { return null; } }
+  function ouvrir() { if (/^https:\/\/script\.google\.com\/macros\/s\/[\w-]+\/exec$/.test(EXEC)) app.src = EXEC; }
+  // Le message vient-il bien de l'app affichée dans CETTE page (et pas d'une autre fenêtre) ?
+  function deChezNous(src) { try { for (var w = src, i = 0; w && i < 6; i++, w = w.parent) { if (w === app.contentWindow) return true; if (w === w.parent) break; } } catch (e) {} return false; }
   window.addEventListener("message", function (e) {
-    if (!/^https:\/\/[a-z0-9-]+[.-]script\.googleusercontent\.com$/.test(e.origin)) return;
-    var c = e.data && e.data.caisseCode;
+    if (!/^https:\/\/[a-z0-9-]+-script\.googleusercontent\.com$/.test(e.origin)) return;
+    if (!e.data || typeof e.data !== "object" || !deChezNous(e.source)) return;
+    if (e.data.sc === "demande") { e.source.postMessage({ sc: "reponse", code: lire() }, e.origin); return; }
+    if (e.data.sc !== "enregistrer") return;
+    var c = e.data.code;
     try {
-      if (c === null) localStorage.removeItem("caisse_k");
-      else if (typeof c === "string" && /^\d{4,8}$/.test(c)) localStorage.setItem("caisse_k", c);
+      if (c === null) localStorage.removeItem(CLE);
+      else if (typeof c === "string" && /^\d{6,8}$/.test(c)) localStorage.setItem(CLE, c);
     } catch (err) {}
+    if (e.data.reload) ouvrir();
   });
+  ouvrir();
 </script>
 </body>
 </html>
